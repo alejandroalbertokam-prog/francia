@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b3d4f">
+<title>Bassin d'Arcachon · Nuestro viaje</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --sea:#1b6f8c;--deep:#0b3d4f;--sand:#e9dcc3;--sand-l:#f5eee0;
+  --coral:#e07a52;--coral-d:#c44d2e;--pine:#3f6b51;--ink:#1d2b30;
+  --paper:#fbf7ef;--line:#e2d8c4;--shadow:0 6px 22px rgba(11,61,79,.16);
+  --nav-h:62px;--header-h:56px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  background:var(--paper);color:var(--ink);line-height:1.5;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+.app{height:100dvh;display:flex;flex-direction:column;max-width:520px;margin:0 auto;
+  position:relative;background:var(--paper);box-shadow:0 0 40px rgba(0,0,0,.08)}
+
+/* ---------- top header ---------- */
+.appbar{height:var(--header-h);flex:0 0 auto;background:var(--deep);color:#fff;
+  display:flex;align-items:center;justify-content:center;gap:8px;z-index:50;
+  box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.appbar .ttl{font-weight:700;font-size:1rem;letter-spacing:.01em}
+.appbar .sub{font-size:.7rem;opacity:.65;font-weight:500}
+
+/* ---------- view container ---------- */
+.views{flex:1 1 auto;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  opacity:0;pointer-events:none;transition:opacity .25s;padding-bottom:14px}
+.view.active{opacity:1;pointer-events:auto}
+.view#v-map{padding-bottom:0;overflow:hidden}
+
+/* ---------- bottom tab bar ---------- */
+.tabbar{height:var(--nav-h);flex:0 0 auto;background:#fff;border-top:1px solid var(--line);
+  display:flex;z-index:50;padding-bottom:env(safe-area-inset-bottom)}
+.tabbar button{flex:1;background:none;border:none;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:3px;color:#9aa6ab;font-family:inherit;
+  font-size:.66rem;font-weight:600;cursor:pointer;transition:color .15s}
+.tabbar button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.9}
+.tabbar button.active{color:var(--coral)}
+
+/* ---------- MAP view ---------- */
+#map{position:absolute;inset:0;background:#aac4cf}
+.map-overlay{position:absolute;left:12px;right:12px;bottom:14px;z-index:600;
+  background:rgba(251,247,239,.96);backdrop-filter:blur(8px);border-radius:16px;
+  padding:11px 14px;box-shadow:var(--shadow);font-size:.74rem}
+.map-overlay .legend{display:flex;flex-wrap:wrap;gap:10px 16px}
+.lg{display:flex;align-items:center;gap:6px;font-weight:600;color:#4a5a5f}
+.lg i{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+.map-hint{position:absolute;top:12px;left:12px;right:12px;z-index:600;text-align:center;
+  font-size:.72rem;color:#fff;background:rgba(11,61,79,.78);padding:7px 12px;border-radius:10px;
+  backdrop-filter:blur(4px);transition:opacity .4s}
+.leaflet-popup-content-wrapper{border-radius:14px;box-shadow:var(--shadow)}
+.leaflet-popup-content{margin:0;width:210px!important}
+.pop{overflow:hidden;border-radius:14px}
+.pop .ph{height:96px;background:var(--sea) center/cover;position:relative}
+.pop .ph .day{position:absolute;top:7px;left:7px;background:rgba(11,61,79,.85);color:#fff;
+  font-size:.62rem;font-weight:700;padding:2px 7px;border-radius:6px;letter-spacing:.03em}
+.pop .bd{padding:9px 11px 11px}
+.pop .nm{font-weight:700;font-size:.9rem;color:var(--deep)}
+.pop .ds{font-size:.76rem;color:#5a6a6f;margin-top:2px}
+
+/* ---------- DAYS view ---------- */
+.day-strip{position:sticky;top:0;z-index:20;background:var(--paper);
+  display:flex;gap:7px;overflow-x:auto;padding:11px 12px;border-bottom:1px solid var(--line);
+  scrollbar-width:none}
+.day-strip::-webkit-scrollbar{display:none}
+.day-pill{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:13px;
+  padding:7px 11px;font-size:.7rem;font-weight:700;color:#6a777c;cursor:pointer;
+  font-family:inherit;text-align:center;line-height:1.2;transition:.15s}
+.day-pill span{display:block;font-size:.6rem;font-weight:500;opacity:.7;margin-top:1px}
+.day-pill.active{background:var(--coral);border-color:var(--coral);color:#fff}
+.day-pill.active span{opacity:.9}
+
+.daywrap{padding:16px}
+.day-hero{border-radius:20px;overflow:hidden;position:relative;margin-bottom:16px;
+  box-shadow:var(--shadow);background:var(--sea)}
+.day-hero .img{height:172px;background-size:cover;background-position:center;position:relative}
+.day-hero .grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,61,79,.05) 30%,rgba(11,61,79,.82) 100%)}
+.day-hero .meta{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;color:#fff;z-index:2}
+.day-hero .eyebrow{font-size:.66rem;font-weight:700;letter-spacing:.18em;text-transform:uppercase;opacity:.85}
+.day-hero h2{font-size:1.5rem;font-weight:800;line-height:1.1;margin:3px 0 6px}
+.day-hero .tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:.64rem;font-weight:700;padding:3px 9px;border-radius:100px;letter-spacing:.03em;text-transform:uppercase}
+.tag-relax{background:#cfe8db;color:#2c5340}.tag-plan{background:#fbd9c9;color:#a83b1c}
+.tag-road{background:#cfe0ea;color:#1b5a72}.tag-drive{background:rgba(255,255,255,.22);color:#fff;backdrop-filter:blur(3px)}
+
+/* timeline */
+.tl{position:relative;padding-left:30px}
+.tl::before{content:"";position:absolute;left:8px;top:6px;bottom:14px;width:2px;
+  background:linear-gradient(var(--sea),var(--coral));border-radius:2px;opacity:.35}
+.stop{position:relative;margin-bottom:18px}
+.stop::before{content:"";position:absolute;left:-30px;top:3px;width:18px;height:18px;
+  border-radius:50%;background:#fff;border:3px solid var(--sea);z-index:1}
+.stop.s-sun::before{border-color:var(--coral);background:var(--coral)}
+.stop.s-food::before{border-color:var(--pine);background:#fff}
+.stop.s-beach::before{border-color:var(--sea);background:#fff}
+.stop .tm{font-size:.68rem;font-weight:800;letter-spacing:.05em;color:var(--sea);text-transform:uppercase}
+.stop.s-sun .tm{color:var(--coral)}.stop.s-food .tm{color:var(--pine)}
+.stop h3{font-size:1.04rem;font-weight:700;margin:1px 0 4px}
+.stop p{font-size:.9rem;color:#48585d}
+.stop .what{display:flex;gap:7px;background:var(--sand-l);border-radius:10px;padding:9px 11px;
+  margin-top:8px;font-size:.82rem;color:#5e5037}
+.stop .what b{color:var(--coral-d)}
+.stop .tip{font-size:.84rem;font-weight:700;color:var(--coral);margin-top:7px;display:flex;gap:6px;align-items:center}
+.stop .mapbtn{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-family:inherit;
+  font-size:.76rem;font-weight:700;color:var(--sea);background:#fff;border:1.5px solid var(--line);
+  padding:6px 11px;border-radius:10px;cursor:pointer}
+.stop .mapbtn:active{background:var(--sea);color:#fff}
+
+/* gallery within day */
+.gallery{display:flex;gap:9px;overflow-x:auto;padding:2px 0 6px;margin-bottom:4px;scrollbar-width:none}
+.gallery::-webkit-scrollbar{display:none}
+.gallery .g{flex:0 0 auto;width:140px;height:100px;border-radius:13px;background-size:cover;
+  background-position:center;background-color:var(--sea);box-shadow:var(--shadow);position:relative}
+.gallery .g cap,.gallery .g .cap{position:absolute;left:0;right:0;bottom:0;font-size:.64rem;color:#fff;
+  font-weight:600;padding:12px 8px 6px;background:linear-gradient(transparent,rgba(11,61,79,.8));border-radius:0 0 13px 13px}
+
+/* ---------- INFO view ---------- */
+.info{padding:18px 16px 20px}
+.info h2{font-size:1.3rem;font-weight:800;color:var(--deep);margin:18px 0 8px}
+.info h2:first-child{margin-top:4px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 15px;margin-bottom:12px;box-shadow:0 2px 10px rgba(11,61,79,.05)}
+.card.alert{background:linear-gradient(120deg,var(--sea),var(--deep));color:#fff;border:none}
+.card.alert h3{font-size:.98rem;margin-bottom:5px}
+.card.alert p{font-size:.85rem;opacity:.93}
+.card.alert a{color:var(--sand);font-weight:700}
+.card .ch{font-size:.95rem;font-weight:700;color:var(--deep);margin-bottom:5px;display:flex;align-items:center;gap:7px}
+.card p{font-size:.87rem;color:#4a585d}
+.fact{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.fact:last-child{border:none}.fact b{color:var(--deep)}
+.eatlist{font-size:.86rem;color:#4a585d}.eatlist div{padding:5px 0;border-bottom:1px solid var(--line)}
+.eatlist div:last-child{border:none}.eatlist b{color:var(--pine)}
+
+/* loading shimmer for images */
+@keyframes sh{0%{background-position:-200px 0}100%{background-position:calc(200px + 100%) 0}}
+.loadimg{background-image:linear-gradient(90deg,#1b6f8c 0px,#2a85a3 80px,#1b6f8c 160px);
+  background-size:200px 100%;animation:sh 1.3s infinite linear}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="appbar">
+    <div style="text-align:center">
+      <div class="ttl">Bassin d'Arcachon</div>
+      <div class="sub">30 jun – 9 jul · nuestro viaje</div>
+    </div>
+  </div>
+
+  <div class="views">
+    <!-- MAP -->
+    <section class="view" id="v-map">
+      <div id="map"></div>
+      <div class="map-hint" id="mapHint">Toca cualquier punto para ver qué es 👆</div>
+      <div class="map-overlay">
+        <div class="legend">
+          <span class="lg"><i style="background:#0b3d4f"></i>Dormir</span>
+          <span class="lg"><i style="background:#e07a52"></i>Visita</span>
+          <span class="lg"><i style="background:#3f6b51"></i>Comer</span>
+          <span class="lg"><i style="background:#1b6f8c"></i>Playa</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DAYS -->
+    <section class="view active" id="v-days">
+      <div class="day-strip" id="dayStrip"></div>
+      <div class="daywrap" id="dayWrap"></div>
+    </section>
+
+    <!-- INFO -->
+    <section class="view" id="v-info">
+      <div class="info">
+        <div class="card alert">
+          <h3>🌊 Lo único a mirar cada día: la marea</h3>
+          <p>Las playas de la bahía (Cassy, Taussat) cambian con la marea. Con <b>marea alta</b> el agua llega a la orilla y os bañáis genial; con <b>marea baja</b> se retira y queda arena/barro. Las playas de océano (Arcachon, la duna) no dependen de esto. Mira la tabla de <a href="https://www.tideschart.com/France/Aquitaine/Departement-de-la-Gironde/Lanton/" target="_blank" rel="noopener">Lanton aquí →</a></p>
+        </div>
+
+        <h2>El viaje en números</h2>
+        <div class="card">
+          <div class="fact"><span>Gijón → Bilbao</span><b>~2h45 · 265 km</b></div>
+          <div class="fact"><span>Bilbao → Lanton</span><b>~3h45 (con parada)</b></div>
+          <div class="fact"><span>Lanton → Arcachon / duna</span><b>~40 min</b></div>
+          <div class="fact"><span>Lanton → Burdeos</span><b>~50 min</b></div>
+          <div class="fact"><span>Lanton → Biarritz (vuelta)</span><b>~2h15</b></div>
+          <div class="fact"><span>Días en la casa</span><b>1 – 7 julio</b></div>
+        </div>
+
+        <h2>Qué comer en cada zona</h2>
+        <div class="card eatlist">
+          <div><b>La bahía (Andernos)</b> — Ostras frescas del Bassin en una cabane, con vino blanco. Una docena ~11-12€.</div>
+          <div><b>Arcachon</b> — Marisco y moules-frites (mejillones con patatas) frente al mar.</div>
+          <div><b>Burdeos</b> — Entrecot con salsa bordelesa y canelés de postre. Vino tinto de la región.</div>
+          <div><b>San Juan de Luz</b> — Pintxos y los macarons históricos de Maison Adam (desde 1660).</div>
+          <div><b>Biarritz</b> — Pintxos y producto fresco en el mercado Les Halles.</div>
+          <div><b>En casa</b> — Barbacoa con magret de pato y salchichas locales + vino de Burdeos.</div>
+        </div>
+
+        <h2>Planes de pareja marcados</h2>
+        <div class="card">
+          <p style="margin-bottom:7px">⭐ <b>Atardecer en la Dune du Pilat</b> (día 3) — cena-picnic en lo alto de la duna viendo caer el sol sobre el Atlántico.</p>
+          <p style="margin-bottom:7px">⭐ <b>Barbacoa en la terraza</b> (día 4) — vuestra noche tranquila en casa.</p>
+          <p>⭐ <b>Cena de despedida con atardecer</b> (día 7) — al borde de la bahía en Andernos.</p>
+        </div>
+
+        <p style="text-align:center;font-size:.74rem;color:#9aa6ab;margin-top:16px">
+          Distancias aproximadas · Los restaurantes pueden requerir reserva en julio<br>Fotos: Wikimedia Commons · Mapa: OpenStreetMap
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabbar">
+    <button data-v="v-days" class="active">
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+      Días
+    </button>
+    <button data-v="v-map">
+      <svg viewBox="0 0 24 24"><path d="M9 3 3 5v16l6-2 6 2 6-2V3l-6 2-6-2z"/><path d="M9 3v16M15 5v16"/></svg>
+      Mapa
+    </button>
+    <button data-v="v-info">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>
+      Info
+    </button>
+  </nav>
+</div>
+
+<script>
+/* ============================================================
+   FOTOS REALES vía API de Wikimedia (se resuelven en el navegador).
+   Cada sitio tiene varios títulos de respaldo. Mientras carga, se ve
+   un degradado; si todo fallara, queda un fondo de color (nunca roto).
+   ============================================================ */
+const photoCache={};
+async function wikiPhoto(titles){
+  const keyset=titles.join('|');
+  if(photoCache[keyset])return photoCache[keyset];
+  for(const t of titles){
+    try{
+      const url="https://"+pickLang(t)+".wikipedia.org/w/api.php?action=query&prop=pageimages&format=json&pithumbsize=800&origin=*&titles="+encodeURIComponent(stripLang(t));
+      const r=await fetch(url);const j=await r.json();
+      const pages=j.query&&j.query.pages;
+      if(pages){for(const k in pages){const src=pages[k].thumbnail&&pages[k].thumbnail.source;
+        if(src){photoCache[keyset]=src;return src;}}}
+    }catch(e){}
+  }
+  // fallback: Wikimedia Commons file search
+  for(const t of titles){
+    try{
+      const url="https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=1&gsrsearch="+encodeURIComponent(stripLang(t))+"&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json&origin=*";
+      const r=await fetch(url);const j=await r.json();
+      const pages=j.query&&j.query.pages;
+      if(pages){for(const k in pages){const ii=pages[k].imageinfo&&pages[k].imageinfo[0];
+        if(ii&&ii.thumburl){photoCache[keyset]=ii.thumburl;return ii.thumburl;}}}
+    }catch(e){}
+  }
+  // fallback 3: Wikipedia REST summary (different endpoint, dodges some CORS cases)
+  for(const t of titles){
+    try{
+      const lang=pickLang(t);
+      const url="https://"+lang+".wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(stripLang(t).replace(/ /g,"_"));
+      const r=await fetch(url);const j=await r.json();
+      const src=(j.thumbnail&&j.thumbnail.source)||(j.originalimage&&j.originalimage.source);
+      if(src){photoCache[keyset]=src;return src;}
+    }catch(e){}
+  }
+  return null;
+}
+function pickLang(t){return t.startsWith("es:")?"es":t.startsWith("fr:")?"fr":"en";}
+function stripLang(t){return t.replace(/^(es|fr|en):/,"");}
+
+// Apply a photo to an element's background, with shimmer while loading
+function setPhoto(el,titles){
+  el.classList.add('loadimg');
+  wikiPhoto(titles).then(src=>{
+    if(src){const im=new Image();im.onload=()=>{el.classList.remove('loadimg');
+      el.style.backgroundImage=`url('${src}')`;};im.onerror=()=>el.classList.remove('loadimg');im.src=src;}
+    else{el.classList.remove('loadimg');}
+  });
+}
+
+/* ============================================================ DATA ======= */
+// photo: array of Wikipedia/Commons titles (best first). lang prefix optional.
+const PT={
+  bilbao:["es:Bilbao","Bilbao","fr:Bilbao"],
+  sjl:["fr:Saint-Jean-de-Luz","es:San Juan de Luz","Saint-Jean-de-Luz"],
+  macarons:["fr:Macaron","Macaron"],
+  cassy:["fr:Lanton","Bassin d'Arcachon","Arcachon Bay"],
+  oysters:["fr:Huître","es:Ostra","Oyster"],
+  andernos:["fr:Andernos-les-Bains","Andernos-les-Bains"],
+  arcachon:["fr:Arcachon","es:Arcachón","Arcachon"],
+  villehiver:["fr:Ville d'hiver d'Arcachon","Arcachon"],
+  dune:["fr:Dune du Pilat","es:Duna de Pilat","Dune of Pilat"],
+  sunset:["fr:Dune du Pilat","Dune of Pilat"],
+  bbq:["Barbecue","fr:Barbecue"],
+  bordeaux:["es:Burdeos","fr:Bordeaux","Bordeaux"],
+  bourse:["fr:Place de la Bourse (Bordeaux)","Place de la Bourse"],
+  citevin:["fr:Cité du Vin","Cité du Vin"],
+  bici:["Bassin d'Arcachon","fr:Bassin d'Arcachon"],
+  taussat:["fr:Lanton","fr:Andernos-les-Bains"],
+  biarritz:["es:Biarritz","fr:Biarritz","Biarritz"],
+  rocher:["fr:Rocher de la Vierge","Rocher de la Vierge"],
+  gijon:["es:Gijón","Gijón","fr:Gijón"]
+};
+
+const PINS={
+  gijon:{lat:43.5322,lng:-5.6611,name:"Gijón",desc:"Salida y vuelta",cat:"home",day:"Día 0 y 9",ph:"gijon"},
+  bilbao:{lat:43.2687,lng:-2.9340,name:"Bilbao",desc:"Tu piso · noches de paso",cat:"home",day:"Día 0 y 8",ph:"bilbao"},
+  sjl:{lat:43.3890,lng:-1.6603,name:"Saint-Jean-de-Luz",desc:"Parada y comida · macarons Maison Adam",cat:"food",day:"Día 1",ph:"sjl"},
+  home:{lat:44.7217,lng:-1.0669,name:"Casa en Lanton",desc:"Vuestra base · terraza y barbacoa",cat:"home",day:"Días 1–7",ph:"cassy"},
+  cassy:{lat:44.7090,lng:-1.0578,name:"Plage de Cassy",desc:"Playa de bahía, agua tranquila",cat:"beach",day:"Día 2 y 6",ph:"cassy"},
+  taussat:{lat:44.7163,lng:-1.0708,name:"Taussat-les-Bains",desc:"Pueblo con encanto, villas antiguas",cat:"plan",day:"Día 6",ph:"taussat"},
+  andernos:{lat:44.7429,lng:-1.1101,name:"Andernos · ostras",desc:"Cabanes de ostras a pie de puerto",cat:"food",day:"Día 2",ph:"andernos"},
+  andernos2:{lat:44.7397,lng:-1.1005,name:"Andernos · cena atardecer",desc:"Les Tamaris / Café de la Plage, al borde del agua",cat:"food",day:"Día 7",ph:"andernos"},
+  arcachon:{lat:44.6568,lng:-1.1682,name:"Arcachon · Ville d'Hiver",desc:"Villas de época y frente de playa",cat:"plan",day:"Día 3",ph:"villehiver"},
+  arcachon2:{lat:44.6624,lng:-1.1672,name:"Arcachon · comida",desc:"Marisco con vistas (Diego / Acacia)",cat:"food",day:"Día 3",ph:"arcachon"},
+  dune:{lat:44.5896,lng:-1.2129,name:"Dune du Pilat",desc:"Duna más alta de Europa · atardecer",cat:"plan",day:"Día 3",ph:"dune"},
+  bordeaux:{lat:44.8415,lng:-0.5705,name:"Burdeos",desc:"Place de la Bourse, Miroir d'Eau, vino",cat:"plan",day:"Día 5",ph:"bourse"},
+  biarritz:{lat:43.4841,lng:-1.5703,name:"Biarritz",desc:"Rocher de la Vierge, Grande Plage, Les Halles",cat:"food",day:"Día 8",ph:"biarritz"}
+};
+
+const DAYS=[
+ {id:0,date:"Lun 30 jun",title:"Gijón → Bilbao",tag:"road",tagTxt:"Carretera",drive:"~2h45 · 265 km",hero:"bilbao",
+  gallery:[{ph:"gijon",cap:"Gijón"},{ph:"bilbao",cap:"Bilbao"}],
+  stops:[
+    {tm:"09:30",type:"",h:"Salida desde Gijón",p:"Arrancáis pronto para tener toda la tarde libre. Llegada a Bilbao a mediodía."},
+    {tm:"Tarde",type:"beach",h:"Playa cerca de Bilbao",p:"Tarde de playa antes de cruzar a Francia.",what:"Sopelana o Plentzia, playas amplias a 20-25 min de Bilbao, fáciles de aparcar."},
+    {tm:"Noche",type:"",h:"Tu piso de Bilbao",p:"Cena tranquila y a dormir en casa."}
+  ]},
+ {id:1,date:"Mar 1 jul",title:"Bilbao → Lanton",tag:"road",tagTxt:"Carretera",drive:"~3h45 con parada",hero:"sjl",
+  gallery:[{ph:"sjl",cap:"Saint-Jean-de-Luz"},{ph:"macarons",cap:"Macarons Maison Adam"}],
+  stops:[
+    {tm:"09:30",type:"",h:"Salida hacia Francia",p:"Sin agobios. Destino: vuestra casa en Lanton, en la orilla de la bahía de Arcachon."},
+    {tm:"13:30",type:"food",h:"Comida en Saint-Jean-de-Luz",p:"Pueblo pesquero francés precioso justo pasada la frontera. Calles coloridas, puerto bonito y playa en media luna. Se ve en una hora.",what:"De capricho: los macarons de Maison Adam, pastelería que los inventó en 1660. Galletas de almendra blandas.",pin:"sjl"},
+    {tm:"Tarde",type:"",h:"Llegada a la casa · Lanton",p:"Última hora de coche (~2h15). Check-in y a respirar. Parad antes en un súper (Intermarché, Leclerc) para llenar la nevera.",pin:"home"},
+    {tm:"Noche",type:"",h:"Estreno de la terraza",p:"Primera noche sin moverse. Algo sencillo de cena en la terraza y a descansar."}
+  ]},
+ {id:2,date:"Mié 2 jul",title:"Bahía + ostras",tag:"relax",tagTxt:"Día suave",drive:"Todo a 5-10 min de casa",hero:"oysters",
+  gallery:[{ph:"oysters",cap:"Ostras del Bassin"},{ph:"andernos",cap:"Puerto de Andernos"}],
+  stops:[
+    {tm:"Mañana",type:"beach",h:"Playa de bahía",p:"Arrancáis suave. Playa a 5 min: agua mansa, ideal para tumbarse y bañarse si la marea acompaña.",what:"Plage de Taussat o Cassy, las dos en Lanton. Agua quieta, sin olas.",pin:"cassy"},
+    {tm:"13:00",type:"food",h:"Ostras en Andernos",p:"La experiencia más típica de la zona, a 10 min. Ostras recién sacadas en una 'cabane' (caseta de ostricultor) a pie de puerto, casi con los pies en el agua.",what:"Las huîtres del Bassin con vino blanco, ~11-12€ la docena. Si no te van crudas, suelen tener gambas y bulots.",pin:"andernos"},
+    {tm:"Tarde",type:"",h:"Paseo por el puerto",p:"Andernos tiene el embarcadero más largo de la bahía. Café, paseo sin prisa y vuelta a casa a tomar el sol."},
+    {tm:"Noche",type:"",h:"Cena tranquila en casa",p:"Día redondo y sin coche."}
+  ]},
+ {id:3,date:"Jue 3 jul",title:"Arcachon + Dune du Pilat",tag:"plan",tagTxt:"Plan estrella",drive:"~40 min · atardecer 🌅",hero:"dune",
+  gallery:[{ph:"dune",cap:"Dune du Pilat"},{ph:"villehiver",cap:"Ville d'Hiver"},{ph:"arcachon",cap:"Arcachon"}],
+  stops:[
+    {tm:"10:00",type:"",h:"Mañana en Arcachon",p:"Ciudad-balneario elegante, famosa desde el s.XIX. Paseáis el frente de playa y subís a la Ville d'Hiver, barrio en alto lleno de villas señoriales con jardines. Muy bonito para pasear.",pin:"arcachon"},
+    {tm:"13:30",type:"food",h:"Comida con vistas al mar",p:"Marisco fresco antes de la duna.",what:"Diego (animado, en el paseo) o Acacia (más fino, menú ~24€, reservar). Clásico: moules-frites.",pin:"arcachon2"},
+    {tm:"16:00",type:"",h:"Dune du Pilat",p:"La duna de arena más alta de Europa: 100+ m de alto y casi 3 km de largo. Un 'desierto' pegado al mar con bosque de pinos detrás. Subes por escalera de madera; arriba, el océano a un lado y el bosque al otro.",what:"Parking oficial 7€ sin límite. Calzado cómodo. Se baja corriendo por la arena hasta la playa.",pin:"dune"},
+    {tm:"~22:00",type:"sun",h:"Atardecer y picnic en la duna",p:"El momento del viaje. En julio el sol cae sobre las 22:00. Subís con un picnic y bebida y veis la puesta de sol sobre el Atlántico desde lo alto. De lo más bonito de Francia.",tip:"⭐ Cena con atardecer, el plan que querías. Inolvidable.",pin:"dune"},
+    {tm:"Noche",type:"",h:"Vuelta a casa",p:"~50 min de regreso."}
+  ]},
+ {id:4,date:"Vie 4 jul",title:"Casa, sol y barbacoa",tag:"relax",tagTxt:"Relax total",drive:"Cero coche · día de casa 🏡",hero:"bbq",
+  gallery:[{ph:"bbq",cap:"Noche de barbacoa"},{ph:"cassy",cap:"Bahía a 5 min"}],
+  stops:[
+    {tm:"Mañana",type:"",h:"Sin alarma",p:"El contrapeso del día grande. Terraza y jardín, tomar el sol, leer, siesta. Si apetece, la playa de Cassy está a 5 min, pero la gracia es no hacer nada."},
+    {tm:"Tarde",type:"",h:"Compra para la barbacoa",p:"Al súper a por la carne.",what:"Idea local: magret de pato (pechuga de pato a la brasa) y salchichas locales. Vino de Burdeos, de aquí mismo y baratísimo."},
+    {tm:"Noche",type:"sun",h:"Barbacoa en la terraza",p:"El plan que querías sí o sí. Sin prisa, vuestra cena hecha por vosotros en casa.",tip:"⭐ Noche de barbacoa bajo las estrellas."}
+  ]},
+ {id:5,date:"Sáb 5 jul",title:"Burdeos",tag:"plan",tagTxt:"Flexible",drive:"~50 min (o cámbialo por bahía)",hero:"bourse",
+  gallery:[{ph:"bourse",cap:"Place de la Bourse"},{ph:"bordeaux",cap:"Burdeos"},{ph:"citevin",cap:"Cité du Vin"}],
+  stops:[
+    {tm:"10:00",type:"",h:"Place de la Bourse + Miroir d'Eau",p:"Burdeos es la capital del vino, ciudad de piedra dorada y Patrimonio de la Humanidad. Su plaza más famosa tiene enfrente el Miroir d'Eau: una lámina finísima de agua que refleja los edificios. Muy fotogénico.",pin:"bordeaux"},
+    {tm:"12:00",type:"",h:"Rue Sainte-Catherine + casco antiguo",p:"La calle peatonal comercial más larga de Europa, que baja hasta el barrio antiguo de Saint-Pierre, lleno de placitas con terrazas."},
+    {tm:"14:00",type:"food",h:"Comida en Saint-Pierre",p:"Bistró francés clásico en el casco antiguo.",what:"Entrecot con salsa bordelesa (al vino tinto). De postre, canelés: dulce típico, corteza caramelizada e interior cremoso."},
+    {tm:"Tarde",type:"",h:"Cité du Vin o muelles del Garona",p:"Cultura: la Cité du Vin, museo del vino moderno e interactivo (el edificio parece una jarra de vino) con cata y vistas arriba. O relax: pasear los muelles del río al atardecer."},
+    {tm:"Noche",type:"",h:"Vuelta a casa",p:"~50 min, o cena por Burdeos si os quedáis al atardecer."}
+  ]},
+ {id:6,date:"Dom 6 jul",title:"Relax y bahía",tag:"relax",tagTxt:"Tranquilo",drive:"Sin excursión larga",hero:"bici",
+  gallery:[{ph:"bici",cap:"Carril bici entre pinos"},{ph:"taussat",cap:"Taussat-les-Bains"}],
+  stops:[
+    {tm:"Mañana",type:"beach",h:"Playa o bici por la bahía",p:"Otro día de bajar el ritmo. Playa, o alquilar bicis y recorrer el carril que bordea la bahía entre pueblos ostrícolas: zona llana, llena de pinos, muy agradable."},
+    {tm:"Comida",type:"",h:"En casa o picoteo en un puerto",p:"Sin plan fijo."},
+    {tm:"Tarde",type:"",h:"Taussat-les-Bains",p:"Un pueblo con encanto sin coche largo (está en tu propio municipio). Villas antiguas preciosas, 'les belles de Taussat', y un puerto viejo bonito para pasear.",pin:"taussat"},
+    {tm:"Noche",type:"",h:"Cena en casa",p:"Tranquilidad."}
+  ]},
+ {id:7,date:"Lun 7 jul",title:"Último día + cena especial",tag:"plan",tagTxt:"Plan suave",drive:"Cena con atardecer 🌅",hero:"sunset",
+  gallery:[{ph:"andernos",cap:"Andernos al atardecer"},{ph:"cassy",cap:"Últimas horas de sol"}],
+  stops:[
+    {tm:"Mañana",type:"beach",h:"Últimas horas de sol",p:"Mañana relajada de playa o terraza, exprimiendo las últimas horas del viaje. Comida ligera."},
+    {tm:"Tarde",type:"",h:"Paseo final",p:"Recoger un poco, paseo por vuestro pueblo o por Andernos."},
+    {tm:"~21:00",type:"sun",h:"Cena de despedida con atardecer",p:"Cena con vistas a la bahía y puesta de sol. En julio el sol cae sobre las 22:00 y la bahía se queda con una luz preciosa.",what:"Les Tamaris o Café de la Plage, en Andernos, los dos al borde del agua. Reservad para la hora del atardecer.",tip:"⭐ Cierre del viaje cara al mar.",pin:"andernos2"},
+    {tm:"Noche",type:"",h:"Última noche en la casa",p:"A recoger lo último."}
+  ]},
+ {id:8,date:"Mar 8 jul",title:"Lanton → Bilbao",tag:"road",tagTxt:"Carretera",drive:"Parada en Biarritz",hero:"biarritz",
+  gallery:[{ph:"biarritz",cap:"Biarritz"},{ph:"rocher",cap:"Rocher de la Vierge"}],
+  stops:[
+    {tm:"10:00",type:"",h:"Check-out sin prisa",p:"Salís hacia Bilbao partiendo el viaje con una buena parada."},
+    {tm:"13:00",type:"food",h:"Comida y paseo en Biarritz",p:"Ciudad elegante y surfera del País Vasco francés, lugar de veraneo de la realeza en el s.XIX. Veis la Grande Plage y el Rocher de la Vierge: una roca en el mar con una virgen, unida por pasarela, con vistas brutales.",what:"Comed en Les Halles, el mercado cubierto: pintxos y producto fresco con mucho ambiente.",pin:"biarritz"},
+    {tm:"Tarde",type:"",h:"Llegada a Bilbao",p:"~1h30 final hasta tu piso. Noche en Bilbao."}
+  ]},
+ {id:9,date:"Mié 9 jul",title:"Bilbao → Gijón",tag:"road",tagTxt:"A casa",drive:"~2h45 · 265 km",hero:"gijon",
+  gallery:[{ph:"gijon",cap:"De vuelta en Gijón"}],
+  stops:[
+    {tm:"Mañana",type:"",h:"Tramo final",p:"Último trozo de coche, corto y conocido. A casa, descansados y con la pareja recargada."}
+  ]}
+];
+
+const CAT={home:"#0b3d4f",plan:"#e07a52",food:"#3f6b51",beach:"#1b6f8c"};
+
+/* ===================== TAB NAVIGATION ===================== */
+let mapReady=false;
+document.querySelectorAll('.tabbar button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('.tabbar button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById(b.dataset.v).classList.add('active');
+    if(b.dataset.v==='v-map'){initMap();setTimeout(()=>map.invalidateSize(),120);}
+  };
+});
+
+/* ===================== DAYS RENDER ===================== */
+const strip=document.getElementById('dayStrip');
+const wrap=document.getElementById('dayWrap');
+let curDay=0;
+DAYS.forEach((d,i)=>{
+  const p=document.createElement('button');
+  p.className='day-pill'+(i===0?' active':'');
+  p.innerHTML=`Día ${d.id}<span>${d.date.split(' ').slice(1).join(' ')}</span>`;
+  p.onclick=()=>{curDay=i;renderDay();[...strip.children].forEach((c,j)=>c.classList.toggle('active',j===i));
+    p.scrollIntoView({inline:'center',behavior:'smooth',block:'nearest'});wrap.scrollTop=0;
+    document.getElementById('v-days').scrollTop=0;};
+  strip.appendChild(p);
+});
+
+function renderDay(){
+  const d=DAYS[curDay];
+  const stops=d.stops.map(s=>{
+    const cls=s.type==='sun'?'s-sun':s.type==='food'?'s-food':s.type==='beach'?'s-beach':'';
+    const what=s.what?`<div class="what">💡 <span><b></b>${s.what}</span></div>`:'';
+    const tip=s.tip?`<div class="tip">${s.tip}</div>`:'';
+    const btn=s.pin?`<button class="mapbtn" onclick="goPin('${s.pin}')">📍 Ver en el mapa</button>`:'';
+    return `<div class="stop ${cls}"><div class="tm">${s.tm}</div><h3>${s.h}</h3><p>${s.p}</p>${what}${tip}${btn}</div>`;
+  }).join('');
+  const gal=d.gallery&&d.gallery.length?`<div class="gallery">${d.gallery.map((g,i)=>`<div class="g" data-ph="${g.ph}" id="gal${i}"><div class="cap">${g.cap}</div></div>`).join('')}</div>`:'';
+  wrap.innerHTML=`
+    <div class="day-hero">
+      <div class="img" id="dayHeroImg">
+        <div class="grad"></div>
+        <div class="meta">
+          <div class="eyebrow">Día ${d.id} · ${d.date}</div>
+          <h2>${d.title}</h2>
+          <div class="tags"><span class="tag tag-${d.tag}">${d.tagTxt}</span><span class="tag tag-drive">🚗 ${d.drive}</span></div>
+        </div>
+      </div>
+    </div>
+    ${gal}
+    <div class="tl">${stops}</div>`;
+  // load hero + gallery photos
+  setPhoto(document.getElementById('dayHeroImg'),PT[d.hero]);
+  if(d.gallery)d.gallery.forEach((g,i)=>setPhoto(document.getElementById('gal'+i),PT[g.ph]));
+}
+renderDay();
+
+/* ===================== MAP ===================== */
+let map,markers={};
+function initMap(){
+  if(mapReady)return;mapReady=true;
+  map=L.map('map',{zoomControl:true,scrollWheelZoom:true}).setView([44.2,-1.2],7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    {attribution:'© OpenStreetMap, © CARTO',maxZoom:19}).addTo(map);
+
+  // routes
+  const P=id=>[PINS[id].lat,PINS[id].lng];
+  L.polyline([P('gijon'),P('bilbao'),P('sjl'),P('home')],{color:'#0b3d4f',weight:3.5,opacity:.5,dashArray:'1,8',lineCap:'round'}).addTo(map);
+  L.polyline([P('home'),P('biarritz'),P('bilbao'),P('gijon')],{color:'#e07a52',weight:3.5,opacity:.55,dashArray:'1,8',lineCap:'round'}).addTo(map);
+
+  Object.entries(PINS).forEach(([id,p])=>{
+    const m=L.circleMarker([p.lat,p.lng],{radius:9,fillColor:CAT[p.cat],color:'#fff',weight:2.5,fillOpacity:1}).addTo(map);
+    const html=`<div class="pop"><div class="ph loadimg" id="pop_${id}"><span class="day">${p.day}</span></div>
+      <div class="bd"><div class="nm">${p.name}</div><div class="ds">${p.desc}</div></div></div>`;
+    m.bindPopup(html,{closeButton:true,maxWidth:230});
+    m.on('popupopen',()=>{const el=document.getElementById('pop_'+id);if(el)setPhoto(el,PT[p.ph]);});
+    markers[id]=m;
+  });
+  const all=L.featureGroup(Object.values(markers));
+  map.fitBounds(all.getBounds().pad(0.15));
+  setTimeout(()=>{const h=document.getElementById('mapHint');if(h)h.style.opacity='0';},3500);
+  // si no hay tiles tras 6s, avisar (probablemente sin conexión)
+  setTimeout(()=>{
+    if(document.querySelectorAll('#map img.leaflet-tile-loaded, #map img.leaflet-tile').length===0){
+      const h=document.getElementById('mapHint');
+      if(h){h.style.opacity='1';h.innerHTML='El mapa necesita conexión a internet para cargar 📶';}
+    }
+  },6000);
+}
+
+function goPin(id){
+  // switch to map tab
+  document.querySelectorAll('.tabbar button').forEach(x=>x.classList.toggle('active',x.dataset.v==='v-map'));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+  document.getElementById('v-map').classList.add('active');
+  initMap();
+  setTimeout(()=>{map.invalidateSize();const p=PINS[id];map.setView([p.lat,p.lng],12,{animate:true});
+    markers[id].openPopup();},200);
+}
+</script>
+</body>
+</html>
